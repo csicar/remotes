@@ -7,9 +7,13 @@
       url = "github:serokell/deploy-rs";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    sops-nix = {
+      url = "github:Mic92/sops-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { self, nixpkgs, deploy-rs }:
+  outputs = { self, nixpkgs, deploy-rs, sops-nix }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
@@ -17,11 +21,14 @@
     {
       nixosConfigurations.hs = nixpkgs.lib.nixosSystem {
         inherit system;
-        modules = [ ./hs/configuration.nix ];
+        modules = [
+          sops-nix.nixosModules.sops
+          ./hs/configuration.nix
+        ];
       };
 
       deploy.nodes.hs = {
-        hostname = "192.168.0.2";
+        hostname = "192.168.0.192";
         sshUser = "csicar";
         # csicar needs a password for sudo; prompt for it during activation.
         interactiveSudo = true;
@@ -35,7 +42,11 @@
       checks = builtins.mapAttrs (_: deployLib: deployLib.deployChecks self.deploy) deploy-rs.lib;
 
       devShells.${system}.default = pkgs.mkShell {
-        packages = [ deploy-rs.packages.${system}.default ];
+        packages = [
+          deploy-rs.packages.${system}.default
+          pkgs.sops
+          pkgs.wireguard-tools
+        ];
       };
     };
 }

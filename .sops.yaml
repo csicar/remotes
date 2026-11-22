@@ -1,0 +1,10 @@
+# SSH ed25519 public keys are used directly as age recipients.
+keys:
+  - &admin_csicar ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM1Or+hg4KWO4RxxpwKTaQaEeYbA4q0L+90J2pz2K4RB
+  - &host_hs ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFpfM/B09LB3BIsJCIte7a58ZeZSOW5o1N6x467xAJQG
+creation_rules:
+  - path_regex: secrets/hs\.yaml$
+    key_groups:
+      - age:
+          - *admin_csicar
+          - *host_hs

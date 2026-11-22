@@ -10,6 +10,7 @@
       ./hardware-configuration.nix
       ./zfs.nix
       ./docker.nix
+      ./wireguard.nix
     ];
 
   # Use the systemd-boot EFI boot loader.
@@ -48,6 +49,15 @@
   services.displayManager.gdm.enable = true;
   services.desktopManager.gnome.enable = true;
 
+  # Never suspend: GDM's idle suspend on the login screen, and system-wide.
+  services.displayManager.gdm.autoSuspend = false;
+  systemd.sleep.settings.Sleep = {
+    AllowSuspend = "no";
+    AllowHibernation = "no";
+    AllowHybridSleep = "no";
+    AllowSuspendThenHibernate = "no";
+  };
+
   # Configure keymap in X11
   services.xserver.xkb = {
     layout = "us";
@@ -79,6 +89,7 @@
   users.users."csicar" = {
     isNormalUser = true;
     description = "csicar";
+    shell = pkgs.nushell;
     extraGroups = [ "networkmanager" "wheel" ];
     packages = with pkgs; [
     #  thunderbird
@@ -89,6 +100,9 @@
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM1Or+hg4KWO4RxxpwKTaQaEeYbA4q0L+90J2pz2K4RB carsten.csiky@vier.ai"
     ];
   };
+
+  # Register nushell as a valid login shell (/etc/shells).
+  environment.shells = [ pkgs.nushell ];
 
   # Install firefox.
   programs.firefox.enable = true;

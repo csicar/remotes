@@ -15,21 +15,20 @@
       pkgs = nixpkgs.legacyPackages.${system};
     in
     {
-      nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
+      nixosConfigurations.hs = nixpkgs.lib.nixosSystem {
         inherit system;
-        modules = [ ./nixos/configuration.nix ];
+        modules = [ ./hs/configuration.nix ];
       };
 
-      deploy.nodes.nixos = {
-        # Change to the machine's IP / DNS name if "nixos" doesn't resolve.
-        hostname = "nixos";
+      deploy.nodes.hs = {
+        hostname = "192.168.0.2";
         sshUser = "csicar";
         # csicar needs a password for sudo; prompt for it during activation.
         interactiveSudo = true;
 
         profiles.system = {
           user = "root";
-          path = deploy-rs.lib.${system}.activate.nixos self.nixosConfigurations.nixos;
+          path = deploy-rs.lib.${system}.activate.nixos self.nixosConfigurations.hs;
         };
       };
 

@@ -19,7 +19,7 @@
       {
         publicKey = "jgjees1VFbTLcO8Y2ZGNvVI5Urc1rk+2/+k491t5pD8=";
         endpoint = "vps2.csicar.de:51820";
-        allowedIPs = [ "10.10.0.0/32" ];
+        allowedIPs = [ "10.10.0.0/24" ];
         persistentKeepalive = 25;
       }
     ];

@@ -26,6 +26,29 @@
 
   # Enable networking
   networking.networkmanager.enable = true;
+  # WiFi power saving makes the card doze between beacons, which shows up as
+  # sawtooth latency (1 ms → 200 ms) to this server. Keep the radio awake.
+  networking.networkmanager.wifi.powersave = false;
+  # Don't auto-create "Wired connection N" DHCP profiles at boot; they race
+  # the declarative `wired` profile below and win, leaving the static IP unused.
+  networking.networkmanager.settings.main.no-auto-default = "*";
+
+  # Wired (USB ethernet adapter) with a static IPv4, matched by MAC so it works
+  # on any USB port. NetworkManager prefers it over WiFi (metric 100 vs. 600).
+  networking.networkmanager.ensureProfiles.profiles.wired = {
+    connection = {
+      id = "wired";
+      type = "ethernet";
+      autoconnect = true;
+    };
+    ethernet.mac-address = "64:C9:01:EA:2A:7D";
+    ipv4 = {
+      method = "manual";
+      address1 = "192.168.0.2/24,192.168.0.1"; # address/prefix,gateway
+      dns = "192.168.0.1;";
+    };
+    ipv6.method = "auto";
+  };
 
   # Set your time zone.
   time.timeZone = "Europe/Berlin";
@@ -101,6 +124,11 @@
     ];
   };
 
+  # deploy-rs logs in as root (key only, see PermitRootLogin below), so
+  # deployments don't need a sudo password.
+  users.users.root.openssh.authorizedKeys.keys =
+    config.users.users.csicar.openssh.authorizedKeys.keys;
+
   # Register nushell as a valid login shell (/etc/shells).
   environment.shells = [ pkgs.nushell ];
 
@@ -140,6 +168,8 @@
     openFirewall = true;
     settings = {
       PasswordAuthentication = true;
+      # Root may log in with SSH keys only, never with a password.
+      PermitRootLogin = "prohibit-password";
     };
   };
 
@@ -148,7 +178,7 @@
   # networking.firewall.allowedTCPPorts = [ ... ];
   # networking.firewall.allowedUDPPorts = [ ... ];
   # Or disable the firewall altogether.
-  # networking.firewall.enable = false;
+  networking.firewall.enable = false;
 
   # Copy the NixOS configuration file and link it from the resulting system
   # (/run/current-system/configuration.nix). This is useful in case you

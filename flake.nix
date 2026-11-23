@@ -28,10 +28,9 @@
       };
 
       deploy.nodes.hs = {
-        hostname = "192.168.0.192";
-        sshUser = "csicar";
-        # csicar needs a password for sudo; prompt for it during activation.
-        interactiveSudo = true;
+        hostname = "192.168.0.2";
+        # Key-based root login, so no sudo (or sudo password) is involved.
+        sshUser = "root";
 
         profiles.system = {
           user = "root";

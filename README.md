@@ -5,7 +5,7 @@ NixOS configurations for my home machines, deployed from this flake with
 
 | Host     | Hardware          | Address         | nixpkgs        | What it does                                  |
 |----------|-------------------|-----------------|----------------|-----------------------------------------------|
-| `hs`     | x86_64 home server| `192.168.0.2`   | `nixos-26.05`  | GNOME desktop, Docker, ZFS pool `tank`, WireGuard to `vps2.csicar.de` |
+| `hs`     | x86_64 home server| `192.168.0.2`   | `nixos-26.05`  | GNOME desktop, ZFS pool `tank`, WireGuard to `vps2.csicar.de`, docker stacks (traefik, immich, Home Assistant, rmfakecloud) |
 | `ender3` | Raspberry Pi 3    | `192.168.0.111` | `nixos-unstable` | Klipper + Moonraker + Mainsail for the Ender 3 Pro, two webcams |
 
 ## Layout
@@ -13,6 +13,7 @@ NixOS configurations for my home machines, deployed from this flake with
 ```
 flake.nix        hosts, deploy nodes, klipper firmware package, dev shell
 hs/              hs configuration (configuration.nix + docker/zfs/wireguard modules)
+hs/docker/       compose files and config for the hs docker stacks, one dir per stack
 ender3/          ender3 configuration, Klipper printer.cfg, firmware Kconfig, webcams
 secrets/hs.yaml  sops-encrypted secrets for hs
 .sops.yaml       sops recipients (SSH ed25519 keys used as age keys)
@@ -36,7 +37,8 @@ If a host's IP changes, update `hostname` in its `deploy.nodes` entry in
 binfmt emulation (`boot.binfmt.emulatedSystems = [ "aarch64-linux" ];`) or a
 remote aarch64 builder.
 
-`nix flake check` runs deploy-rs's checks against both nodes.
+`nix flake check` runs deploy-rs's checks against both nodes, validates the
+hs compose files and checks the hs docker units.
 
 ## Secrets
 
@@ -49,6 +51,43 @@ sops secrets/hs.yaml
 
 To add a host or admin, add its SSH ed25519 public key to `.sops.yaml` and run
 `sops updatekeys secrets/hs.yaml`.
+
+## hs docker stacks
+
+The docker compose stacks on `hs` are defined in `hs/docker/<stack>/` and run
+by NixOS (`hs/docker-compose.nix`):
+
+| Stack                  | Services                              |
+|------------------------|---------------------------------------|
+| `traefik`              | reverse proxy, Let's Encrypt via Netcup DNS |
+| `immich`               | photos (`photos.hs.csicar.de`)        |
+| `homeassistant`        | Home Assistant, mosquitto (for the Valetudo vacuum) |
+| `remarkable-fakecloud` | rmfakecloud (`remarkable.csicar.de`)  |
+
+Each stack is a `docker-compose-<stack>` systemd service that runs
+`docker compose up -d` with `/opt/docker/<stack>` as its project directory.
+The repo files are symlinked into that directory on every start, and the data
+stays there (`config/`, `data/`, `acme.json`) or on `/mnt/tank`. Don't edit
+the symlinked files on the server: change them here and deploy.
+
+`deploy .#hs` reloads a stack when its compose file changes, so only the
+changed containers are recreated. It restarts a stack when a mounted config
+file (`traefik.toml`, `mosquitto.conf`, ...) or one of its secrets changes.
+
+```sh
+systemctl status docker-compose-immich
+cd /opt/docker/immich && docker compose ps     # or logs -f
+```
+
+Images are not pulled automatically. To update a stack:
+
+```sh
+cd /opt/docker/<stack> && docker compose pull && systemctl reload docker-compose-<stack>
+```
+
+Secrets (env files and password files) live in `secrets/hs.yaml` and are
+mounted from `/run/secrets/`: `immich-env`, `traefik-env`, `traefik-users`,
+`rmfakecloud-env` and `mosquitto-passwd`.
 
 ## ender3 (3D printer)
 

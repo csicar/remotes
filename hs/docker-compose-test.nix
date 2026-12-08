@@ -8,8 +8,29 @@ let
     "all stack units exist with RemainAfterExit" =
       lib.all (s: (config.systemd.services ? "docker-compose-${s}")
         && (svc s).serviceConfig.RemainAfterExit == true) stacks;
-    "immich waits for /mnt/tank" =
-      lib.elem "/mnt/tank" ((svc "immich").unitConfig.RequiresMountsFor or [ ]);
+    # /mnt/tank is mounted by zfs-mount.service (boot.zfs.extraPools), so there
+    # is no mnt-tank.mount unit and RequiresMountsFor alone does nothing.
+    "immich waits for zfs-mount.service" =
+      lib.elem "zfs-mount.service" (svc "immich").requires
+      && lib.elem "zfs-mount.service" (svc "immich").after;
+    "immich refuses to start unless /mnt/tank is mounted" =
+      ((svc "immich").unitConfig.AssertPathIsMountPoint or null) == "/mnt/tank";
+    # Triggers must change only when the stack's own files change. A path
+    # inside the flake's source tree changes whenever any repo file changes,
+    # which would restart traefik/homeassistant on every unrelated deploy.
+    "triggers depend only on the stack's own files" =
+      lib.all (s:
+        lib.all (t: !(lib.hasInfix "-source/" (toString t)))
+          ((svc s).reloadTriggers ++ (svc s).restartTriggers))
+        stacks;
+    # A changed store path in ExecStart makes switch-to-configuration restart
+    # (down + up) instead of reload, so the start script must not reference
+    # the repo files' store paths.
+    "start script does not depend on repo file contents" =
+      lib.all (s:
+        let script = builtins.readFile (svc s).serviceConfig.ExecStart;
+        in builtins.match ".*/nix/store/[a-z0-9]{32}-(docker-compose\\.yml|[a-z_]+\\.(toml|conf|env)).*" script == null)
+        stacks;
     "traefik restarts when traefik.toml changes" =
       lib.any (t: lib.hasSuffix "traefik.toml" (toString t)) (svc "traefik").restartTriggers;
     "mosquitto passwd is owned by the container's mosquitto user" =

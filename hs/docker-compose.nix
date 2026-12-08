@@ -21,8 +21,16 @@ let
     };
     immich = {
       secrets = [ "immich-env" ];
-      # Don't create empty directories under /mnt/tank before the pool is imported.
-      unitConfig.RequiresMountsFor = [ "/mnt/tank" ];
+      # Never start on an unmounted /mnt/tank: docker would create empty
+      # directories on the root disk and postgres would init a fresh database.
+      # The pool is mounted by zfs-mount.service (boot.zfs.extraPools), not by
+      # a mount unit, so RequiresMountsFor alone wouldn't be enough.
+      requires = [ "zfs-mount.service" ];
+      after = [ "zfs-mount.service" ];
+      unitConfig = {
+        RequiresMountsFor = [ "/mnt/tank" ];
+        AssertPathIsMountPoint = "/mnt/tank";
+      };
     };
     homeassistant = {
       configFiles = [ "mosquitto.conf" ];
@@ -39,28 +47,40 @@ let
     mosquitto-passwd.uid = 1883;
   };
 
+  etcDir = name: "docker-compose/${name}";
+
+  # { "<file name>" = <store path>; } for every file of a stack. Each file gets
+  # its own content-addressed store path, so it (and the unit triggers built
+  # from it) only changes when that file changes, not with every repo change.
+  stackFiles = name:
+    let dir = ./docker + "/${name}";
+    in lib.mapAttrs (f: _: builtins.path { path = dir + "/${f}"; name = f; })
+      (lib.filterAttrs (_: type: type == "regular") (builtins.readDir dir));
+
   mkUnit = name: stack:
     let
-      dir = ./docker + "/${name}";
       projectDir = "/opt/docker/${name}";
-      files = lib.mapAttrs (f: _: dir + "/${f}")
-        (lib.filterAttrs (_: type: type == "regular") (builtins.readDir dir));
+      files = stackFiles name;
       configFiles = stack.configFiles or [ ];
       compose = "${docker} compose -p ${name} --project-directory ${projectDir} -f ${projectDir}/docker-compose.yml";
+      # Links point at the stable /etc/docker-compose/<stack>/<file> paths, not
+      # at store paths: the script must stay the same when a file changes, or
+      # switch-to-configuration restarts the stack instead of reloading it.
       up = pkgs.writeShellScript "docker-compose-${name}-up" ''
         set -eu
         mkdir -p ${projectDir}
-        ${lib.concatStrings (lib.mapAttrsToList (f: src: ''
-          ln -sfn ${src} ${projectDir}/${f}
-        '') files)}
+        ${lib.concatStrings (map (f: ''
+          ln -sfn /etc/${etcDir name}/${f} ${projectDir}/${f}
+        '') (lib.attrNames files))}
         ${compose} up -d --remove-orphans
       '';
     in
     {
       description = "docker compose stack ${name}";
       wantedBy = [ "multi-user.target" ];
-      requires = [ "docker.service" ];
-      after = [ "docker.service" "network-online.target" "sops-install-secrets.service" ];
+      requires = [ "docker.service" ] ++ stack.requires or [ ];
+      # Secrets are installed during activation, before services start.
+      after = [ "docker.service" "network-online.target" ] ++ stack.after or [ ];
       wants = [ "network-online.target" ];
       unitConfig = stack.unitConfig or { };
       reloadTriggers = lib.attrValues (lib.filterAttrs (f: _: !(lib.elem f configFiles)) files);
@@ -79,6 +99,10 @@ in
 {
   systemd.services = lib.mapAttrs' (name: stack:
     lib.nameValuePair "docker-compose-${name}" (mkUnit name stack)) stacks;
+
+  environment.etc = lib.mkMerge (map (name:
+    lib.mapAttrs' (f: src: lib.nameValuePair "${etcDir name}/${f}" { source = src; })
+      (stackFiles name)) (lib.attrNames stacks));
 
   sops.secrets = lib.mkMerge (lib.mapAttrsToList (name: stack:
     lib.genAttrs stack.secrets (secret: {

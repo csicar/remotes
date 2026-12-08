@@ -96,7 +96,13 @@
       checks = nixpkgs.lib.recursiveUpdate
         (builtins.mapAttrs (_: deployLib: deployLib.deployChecks self.deploy) deploy-rs.lib)
         {
-          ${system}.hs-compose = import ./hs/compose-check.nix { inherit pkgs; };
+          ${system} = {
+            hs-compose = import ./hs/compose-check.nix { inherit pkgs; };
+            hs-units = import ./hs/docker-compose-test.nix {
+              inherit pkgs;
+              inherit (self.nixosConfigurations.hs) config;
+            };
+          };
         };
 
       devShells.${system}.default = pkgs.mkShell {

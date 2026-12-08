@@ -11,6 +11,7 @@
       ./zfs.nix
       ./docker.nix
       ./wireguard.nix
+      ./docker-compose.nix
     ];
 
   # Use the systemd-boot EFI boot loader.

@@ -1,0 +1,16 @@
+services:
+  traefik:
+    image: traefik:v3
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./traefik.toml:/traefik.toml
+      - ./traefik_dynamic.toml:/traefik_dynamic.toml
+      - ./acme.json:/acme.json
+      # htpasswd line for the dashboard's basic auth (sops: traefik-users)
+      - /run/secrets/traefik-users:/traefik-users:ro
+    ports:
+      - 8888:8888
+    # NETCUP_CUSTOMER_NUMBER, NETCUP_API_KEY, NETCUP_API_PASSWORD (sops: traefik-env)
+    env_file: /run/secrets/traefik-env

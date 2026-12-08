@@ -1,0 +1,20 @@
+[http.middlewares.simpleAuth.basicAuth]
+  usersFile = "/traefik-users"
+
+[http.services.homeassistant.loadBalancer]
+  servers = [{url = "http://localhost:8123"}]
+
+[http.routers.homeassistant]
+  rule = "Host(`homeassistant.home.csicar.de`)"
+  entrypoints = ["https"]
+  service = "homeassistant"
+  [http.routers.homeassistant.tls]
+    certResolver = "lets-encrypt"
+
+[http.routers.api]
+  rule = "PathPrefix(`/`)"
+  entrypoints = ["https"]
+  middlewares = ["simpleAuth"]
+  service = "api@internal"
+  [http.routers.api.tls]
+    certResolver = "lets-encrypt"

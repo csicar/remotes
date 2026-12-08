@@ -1,0 +1,38 @@
+[entryPoints]
+  [entryPoints.https]
+    address = ":443"
+    [entryPoints.https.http.tls]
+      certResolver = "lets-encrypt"
+      [[entryPoints.https.http.tls.domains]]
+        main = "home.csicar.de"
+        sans = ["*.home.csicar.de"]
+    
+  [entryPoints.public]
+    address = ":8888"
+
+  [entryPoints.http]
+    address = ":80"
+
+  [entryPoints.leet]
+    address = ":1337"
+
+[api]
+  dashboard = true
+
+[providers.docker]
+  watch = true
+  # network = "traefik-expose"
+  exposedByDefault = false
+
+[providers.file]
+  filename = "traefik_dynamic.toml"
+
+# [accessLog]
+
+# Certificates for home.csicar.de
+[certificatesResolvers.lets-encrypt.acme]
+  email = "home.csicar.de@csicar.de"
+  storage = "acme.json"
+  [certificatesResolvers.lets-encrypt.acme.dnsChallenge]
+    provider = "netcup"
+    delayBeforeCheck = 3601

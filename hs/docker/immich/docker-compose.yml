@@ -1,0 +1,86 @@
+# Based on https://github.com/immich-app/immich/releases/latest/download/docker-compose.yml
+# Values are written out instead of ${...}-interpolated from .env, so the file
+# behaves the same under systemd and when run by hand. Secrets come from
+# /run/secrets/immich-env (sops: immich-env).
+
+name: immich
+
+services:
+  immich-server:
+    container_name: immich_server
+    image: ghcr.io/immich-app/immich-server:release
+    labels:
+      - traefik.http.routers.priv-photos.rule=Host(`photos.hs.csicar.de`)
+      - "traefik.http.middlewares.large-upload.buffering.maxRequestBodyBytes=0"
+      - "traefik.http.middlewares.large-upload.buffering.maxResponseBodyBytes=0"
+      - "traefik.http.routers.immich.middlewares=large-upload@docker"
+      - traefik.enable=true
+    volumes:
+      - /mnt/tank/immich-upload:/usr/src/app/upload
+      - /mnt/tank/immich-shotwell-archive:/mnt/tank/immich-shotwell-archive:ro
+      - /etc/localtime:/etc/localtime:ro
+    env_file:
+      - immich.env
+      - /run/secrets/immich-env
+    ports:
+      - 2283:2283
+    depends_on:
+      - redis
+      - database
+    restart: always
+    healthcheck:
+      disable: false
+
+  immich-machine-learning:
+    container_name: immich_machine_learning
+    image: ghcr.io/immich-app/immich-machine-learning:release
+    volumes:
+      - model-cache:/cache
+    env_file:
+      - immich.env
+      - /run/secrets/immich-env
+    restart: always
+    healthcheck:
+      disable: false
+
+  redis:
+    container_name: immich_redis
+    image: docker.io/redis:6.2-alpine@sha256:2d1463258f2764328496376f5d965f20c6a67f66ea2b06dc42af351f75248792
+    volumes:
+      - /mnt/tank/immich-redis:/data
+    healthcheck:
+      test: redis-cli ping || exit 1
+    restart: always
+
+  database:
+    container_name: immich_postgres
+    image: ghcr.io/immich-app/postgres:14-vectorchord0.3.0-pgvectors0.2.0
+    env_file:
+      - immich.env
+      - /run/secrets/immich-env
+    environment:
+      POSTGRES_INITDB_ARGS: '--data-checksums'
+    volumes:
+      - /mnt/tank/immich-db:/var/lib/postgresql/data
+    restart: always
+
+  backup:
+    container_name: immich_db_dumper
+    image: prodrigestivill/postgres-backup-local:14
+    restart: always
+    env_file:
+      - immich.env
+      - /run/secrets/immich-env
+    environment:
+      POSTGRES_HOST: database
+      POSTGRES_CLUSTER: 'TRUE'
+      SCHEDULE: "@daily"
+      POSTGRES_EXTRA_OPTS: '--clean --if-exists'
+      BACKUP_DIR: /db_dumps
+    volumes:
+      - /mnt/tank/immich-db-dumps:/db_dumps
+    depends_on:
+      - database
+
+volumes:
+  model-cache:

@@ -1,0 +1,16 @@
+services:
+  rmfakecloud:
+    image: ddvk/rmfakecloud
+    restart: unless-stopped
+    labels:
+      - traefik.http.routers.rmfakecloud.rule=Host(`remarkable.csicar.de`)
+      - traefik.enable=true
+    environment:
+      - STORAGE_URL=https://remarkable.csicar.de
+      - LOGLEVEL=debug
+    # RMAPI_HWR_APPLICATIONKEY, RMAPI_HWR_HMAC, JWT_SECRET_KEY (sops: rmfakecloud-env)
+    env_file: /run/secrets/rmfakecloud-env
+    volumes:
+      - ./data:/data
+    ports:
+      - 8009:3000

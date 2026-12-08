@@ -93,7 +93,11 @@
           deployPkgsAarch64.deploy-rs.lib.activate.nixos self.nixosConfigurations.ender3;
       };
 
-      checks = builtins.mapAttrs (_: deployLib: deployLib.deployChecks self.deploy) deploy-rs.lib;
+      checks = nixpkgs.lib.recursiveUpdate
+        (builtins.mapAttrs (_: deployLib: deployLib.deployChecks self.deploy) deploy-rs.lib)
+        {
+          ${system}.hs-compose = import ./hs/compose-check.nix { inherit pkgs; };
+        };
 
       devShells.${system}.default = pkgs.mkShell {
         packages = [

@@ -1,0 +1,29 @@
+services:
+  homeassistant:
+    container_name: home-assistant
+    image: homeassistant/home-assistant:stable
+    volumes:
+      - ./config:/config
+      - /etc/localtime/:/etc/localtime:ro
+    devices:
+      - /dev/ttyACM0:/dev/ttyACM0
+      - /dev/serial/by-id/usb-dresden_elektronik_ingenieurtechnik_GmbH_ConBee_II_DE2232860-if00:/dev/serial/by-id/usb-dresden_elektronik_ingenieurtechnik_GmbH_ConBee_II_DE2232860-if00
+    environment:
+      - TZ=Europe/Berlin
+    restart: always
+    network_mode: host
+
+  # MQTT broker; Home Assistant uses it for the Valetudo vacuum "nono".
+  mqtt:
+    image: eclipse-mosquitto
+    restart: unless-stopped
+    ports:
+      - 1883:1883
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      # sops: mosquitto-passwd, owned by the container's mosquitto user (1883)
+      - /run/secrets/mosquitto-passwd:/mosquitto/config/passwd:ro
+      - mqtt-data:/mosquitto/data
+
+volumes:
+  mqtt-data: {}

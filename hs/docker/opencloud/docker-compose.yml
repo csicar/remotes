@@ -1,0 +1,95 @@
+# Based on https://github.com/opencloud-eu/opencloud-compose (docker-compose.yml
+# and traefik/opencloud.yml), reduced to opencloud + the sandboxed thumbnails
+# service. TLS is terminated by the traefik stack.
+#
+# The initial admin password comes from /run/secrets/opencloud-env
+# (sops: opencloud-env, IDM_ADMIN_PASSWORD=...). It is only read on the very
+# first start; after that, change it in the OpenCloud UI.
+
+name: opencloud
+
+services:
+  opencloud:
+    # Production releases. Pinned to the major version: majors can need
+    # migrations, so move to the next one deliberately.
+    image: opencloudeu/opencloud:9
+    user: "1000:1000"
+    # `opencloud init` writes /etc/opencloud/opencloud.yaml with random
+    # secrets on the first start and fails harmlessly afterwards.
+    entrypoint:
+      - /bin/sh
+    command: ["-c", "opencloud init || true; opencloud server"]
+    labels:
+      - traefik.enable=true
+      # opencloud is on two networks; traefik must use the one it can reach.
+      - traefik.docker.network=opencloud_default
+      - traefik.http.routers.opencloud.rule=Host(`files.hs.csicar.de`)
+      - traefik.http.routers.opencloud.service=opencloud
+      - traefik.http.routers.opencloud.middlewares=opencloud-hsts,opencloud-https
+      - traefik.http.services.opencloud.loadbalancer.server.port=9200
+      # vps2 terminates TLS and forwards plain HTTP, so traefik reports
+      # X-Forwarded-Proto: http. OpenCloud then redirects to its https OC_URL,
+      # which loops. The public URL is always https, so say so.
+      - traefik.http.middlewares.opencloud-https.headers.customRequestHeaders.X-Forwarded-Proto=https
+      - traefik.http.middlewares.opencloud-hsts.headers.stsSeconds=31536000
+      - traefik.http.middlewares.opencloud-hsts.headers.forceSTSHeader=true
+    environment:
+      OC_URL: https://files.hs.csicar.de
+      OC_LOG_LEVEL: info
+      # traefik terminates TLS; plain HTTP between traefik and opencloud.
+      PROXY_TLS: "false"
+      OC_INSECURE: "false"
+      PROXY_ENABLE_BASIC_AUTH: "false"
+      IDM_CREATE_DEMO_USERS: "false"
+      OC_ENABLE_GUEST_LINKS: "false"
+      FRONTEND_ARCHIVER_MAX_SIZE: "10000000000"
+      # Thumbnails are rendered by the separate container below.
+      OC_EXCLUDE_RUN_SERVICES: thumbnails
+      WEBDAV_THUMBNAILS_GENERATOR_URL: http://thumbnails:9186
+    env_file:
+      - /run/secrets/opencloud-env
+    # OpenCloud's services check tokens against https://files.hs.csicar.de,
+    # i.e. through vps2. Don't point that at hs: traefik on hs has no valid
+    # certificate for this host (vps2 holds it), and OC_INSECURE is off.
+    volumes:
+      - /mnt/tank/opencloud/config:/etc/opencloud
+      - /mnt/tank/opencloud/data:/var/lib/opencloud
+    networks:
+      - default
+      - thumbnails
+    depends_on:
+      thumbnails:
+        condition: service_healthy
+    restart: always
+
+  # Decodes untrusted images without access to opencloud's config, secrets or
+  # data. It has no authentication: never publish a port or route to it.
+  thumbnails:
+    image: opencloudeu/opencloud:9
+    user: "1000:1000"
+    command: ["thumbnails", "server"]
+    environment:
+      THUMBNAILS_HTTP_ADDR: 0.0.0.0:9186
+      MICRO_REGISTRY: memory
+      OC_LOG_LEVEL: info
+    networks:
+      - thumbnails
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "opencloud", "thumbnails", "health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: always
+
+networks:
+  default:
+  thumbnails:
+    internal: true

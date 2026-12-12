@@ -14,22 +14,35 @@
 let
   docker = "${config.virtualisation.docker.package}/bin/docker";
 
+  # For stacks with data on /mnt/tank. Never start on an unmounted /mnt/tank:
+  # docker would create empty directories on the root disk and the service
+  # would init a fresh database/config there. The pool is mounted by
+  # zfs-mount.service (boot.zfs.extraPools), not by a mount unit, so
+  # RequiresMountsFor alone wouldn't be enough.
+  onTank = {
+    requires = [ "zfs-mount.service" ];
+    after = [ "zfs-mount.service" ];
+    unitConfig = {
+      RequiresMountsFor = [ "/mnt/tank" ];
+      AssertPathIsMountPoint = "/mnt/tank";
+    };
+  };
+
   stacks = {
     traefik = {
       configFiles = [ "traefik.toml" "traefik_dynamic.toml" ];
       secrets = [ "traefik-env" "traefik-users" ];
     };
-    immich = {
+    immich = onTank // {
       secrets = [ "immich-env" ];
-      # Never start on an unmounted /mnt/tank: docker would create empty
-      # directories on the root disk and postgres would init a fresh database.
-      # The pool is mounted by zfs-mount.service (boot.zfs.extraPools), not by
-      # a mount unit, so RequiresMountsFor alone wouldn't be enough.
-      requires = [ "zfs-mount.service" ];
-      after = [ "zfs-mount.service" ];
-      unitConfig = {
-        RequiresMountsFor = [ "/mnt/tank" ];
-        AssertPathIsMountPoint = "/mnt/tank";
+    };
+    opencloud = onTank // {
+      # IDM_ADMIN_PASSWORD, only read on the first start.
+      secrets = [ "opencloud-env" ];
+      # The containers run as 1000:1000 and must own their bind mounts.
+      dirs = {
+        "/mnt/tank/opencloud/config" = "1000:1000";
+        "/mnt/tank/opencloud/data" = "1000:1000";
       };
     };
     homeassistant = {
@@ -69,6 +82,9 @@ let
       up = pkgs.writeShellScript "docker-compose-${name}-up" ''
         set -eu
         mkdir -p ${projectDir}
+        ${lib.concatStrings (lib.mapAttrsToList (dir: owner: ''
+          install -d -o ${lib.head (lib.splitString ":" owner)} -g ${lib.last (lib.splitString ":" owner)} ${dir}
+        '') (stack.dirs or { }))}
         ${lib.concatStrings (map (f: ''
           ln -sfn /etc/${etcDir name}/${f} ${projectDir}/${f}
         '') (lib.attrNames files))}

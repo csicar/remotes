@@ -5,7 +5,7 @@ NixOS configurations for my home machines, deployed from this flake with
 
 | Host     | Hardware          | Address         | nixpkgs        | What it does                                  |
 |----------|-------------------|-----------------|----------------|-----------------------------------------------|
-| `hs`     | x86_64 home server| `192.168.0.2`   | `nixos-26.05`  | GNOME desktop, ZFS pool `tank`, WireGuard to `vps2.csicar.de`, docker stacks (traefik, immich, Home Assistant, rmfakecloud) |
+| `hs`     | x86_64 home server| `192.168.0.2`   | `nixos-26.05`  | GNOME desktop, ZFS pool `tank`, WireGuard to `vps2.csicar.de`, docker stacks (traefik, immich, Home Assistant, rmfakecloud, OpenCloud) |
 | `ender3` | Raspberry Pi 3    | `192.168.0.111` | `nixos-unstable` | Klipper + Moonraker + Mainsail for the Ender 3 Pro, two webcams |
 
 ## Layout
@@ -63,6 +63,7 @@ by NixOS (`hs/docker-compose.nix`):
 | `immich`               | photos (`photos.hs.csicar.de`)        |
 | `homeassistant`        | Home Assistant, mosquitto (for the Valetudo vacuum) |
 | `remarkable-fakecloud` | rmfakecloud (`remarkable.csicar.de`)  |
+| `opencloud`            | OpenCloud file sync (`files.hs.csicar.de`), data on `/mnt/tank/opencloud` |
 
 Each stack is a `docker-compose-<stack>` systemd service that runs
 `docker compose up -d` with `/opt/docker/<stack>` as its project directory.
@@ -87,7 +88,11 @@ cd /opt/docker/<stack> && docker compose pull && systemctl reload docker-compose
 
 Secrets (env files and password files) live in `secrets/hs.yaml` and are
 mounted from `/run/secrets/`: `immich-env`, `traefik-env`, `traefik-users`,
-`rmfakecloud-env` and `mosquitto-passwd`.
+`rmfakecloud-env`, `mosquitto-passwd` and `opencloud-env`.
+
+The OpenCloud admin user is `admin`. Its initial password is `IDM_ADMIN_PASSWORD`
+in `opencloud-env` (`sops -d --extract '["opencloud-env"]' secrets/hs.yaml`).
+OpenCloud only reads it on the very first start; change it in the UI afterwards.
 
 ## ender3 (3D printer)
 

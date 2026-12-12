@@ -3,7 +3,7 @@
 let
   lib = pkgs.lib;
   svc = name: config.systemd.services."docker-compose-${name}";
-  stacks = [ "traefik" "immich" "homeassistant" "remarkable-fakecloud" ];
+  stacks = [ "traefik" "immich" "homeassistant" "remarkable-fakecloud" "opencloud" ];
   checks = {
     "all stack units exist with RemainAfterExit" =
       lib.all (s: (config.systemd.services ? "docker-compose-${s}")
@@ -15,6 +15,13 @@ let
       && lib.elem "zfs-mount.service" (svc "immich").after;
     "immich refuses to start unless /mnt/tank is mounted" =
       ((svc "immich").unitConfig.AssertPathIsMountPoint or null) == "/mnt/tank";
+    "opencloud waits for and requires /mnt/tank" =
+      lib.elem "zfs-mount.service" (svc "opencloud").requires
+      && ((svc "opencloud").unitConfig.AssertPathIsMountPoint or null) == "/mnt/tank";
+    # Docker would create missing bind-mount dirs as root; opencloud runs as 1000.
+    "opencloud data dirs are created owned by 1000" =
+      lib.hasInfix "install -d -o 1000 -g 1000 /mnt/tank/opencloud/data"
+        (builtins.readFile (svc "opencloud").serviceConfig.ExecStart);
     # Triggers must change only when the stack's own files change. A path
     # inside the flake's source tree changes whenever any repo file changes,
     # which would restart traefik/homeassistant on every unrelated deploy.

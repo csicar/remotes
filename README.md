@@ -94,6 +94,17 @@ The OpenCloud admin user is `admin`. Its initial password is `IDM_ADMIN_PASSWORD
 in `opencloud-env` (`sops -d --extract '["opencloud-env"]' secrets/hs.yaml`).
 OpenCloud only reads it on the very first start; change it in the UI afterwards.
 
+WebDAV (`https://files.hs.csicar.de/remote.php/webdav/`) doesn't accept account
+passwords, only app tokens. Create one per device; the token is shown once:
+
+```sh
+ssh root@192.168.0.2 docker exec opencloud-opencloud-1 \
+  opencloud auth-app create --user-name=<user> --expiration=8760h
+```
+
+Then log in with the username and the token as password. The OpenCloud
+desktop and mobile apps log in through the browser and don't need a token.
+
 ## ender3 (3D printer)
 
 - **Web UI:** Mainsail at `http://192.168.0.111/`. Moonraker also exposes an

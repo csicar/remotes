@@ -39,7 +39,10 @@ services:
       # traefik terminates TLS; plain HTTP between traefik and opencloud.
       PROXY_TLS: "false"
       OC_INSECURE: "false"
+      # WebDAV clients log in with username + app token (auth-app service,
+      # running by default). Plain username + password stays disabled.
       PROXY_ENABLE_BASIC_AUTH: "false"
+      PROXY_ENABLE_APP_AUTH: "true"
       IDM_CREATE_DEMO_USERS: "false"
       OC_ENABLE_GUEST_LINKS: "false"
       FRONTEND_ARCHIVER_MAX_SIZE: "10000000000"
